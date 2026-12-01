@@ -17,11 +17,17 @@ import meteordevelopment.meteorclient.events.render.Render2DEvent;
 import meteordevelopment.meteorclient.renderer.Renderer2D;
 import meteordevelopment.meteorclient.renderer.text.TextRenderer;
 import meteordevelopment.meteorclient.utils.render.NametagUtils;
-import net.minecraft.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.block.entity.BlastFurnaceBlockEntity;
+import net.minecraft.block.entity.DropperBlockEntity;
+import net.minecraft.block.entity.FurnaceBlockEntity;
+import net.minecraft.block.entity.SmokerBlockEntity;
+import net.minecraft.block.entity.TrappedChestBlockEntity;
 import net.minecraft.block.entity.DispenserBlockEntity;
 import net.minecraft.block.entity.HopperBlockEntity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.decoration.GlowItemFrameEntity;
 import net.minecraft.entity.decoration.ItemFrameEntity;
+import net.minecraft.item.Item;
 import org.joml.Vector3d;
 import net.minecraft.item.Items;
 import meteordevelopment.meteorclient.utils.render.RenderUtils;
@@ -51,16 +57,43 @@ public final class StorageSurvey extends Module {
     }
 
     private enum Kind { STORAGE, MACHINE, DISPLAY }
-    private record Clue(BlockPos pos, Kind kind, String label) {}
+    private enum ClueType {
+        CHEST(Kind.STORAGE, "Chest", Items.CHEST, 255, 190, 74),
+        TRAPPED_CHEST(Kind.STORAGE, "Trapped Chest", Items.TRAPPED_CHEST, 255, 92, 102),
+        BARREL(Kind.STORAGE, "Barrel", Items.BARREL, 93, 220, 131),
+        SHULKER_BOX(Kind.STORAGE, "Shulker Box", Items.SHULKER_BOX, 204, 126, 255),
+        FURNACE(Kind.MACHINE, "Furnace", Items.FURNACE, 255, 137, 65),
+        BLAST_FURNACE(Kind.MACHINE, "Blast Furnace", Items.BLAST_FURNACE, 223, 81, 52),
+        SMOKER(Kind.MACHINE, "Smoker", Items.SMOKER, 190, 157, 121),
+        HOPPER(Kind.MACHINE, "Hopper", Items.HOPPER, 83, 169, 255),
+        DISPENSER(Kind.MACHINE, "Dispenser", Items.DISPENSER, 74, 224, 214),
+        DROPPER(Kind.MACHINE, "Dropper", Items.DROPPER, 116, 128, 255),
+        ITEM_FRAME(Kind.DISPLAY, "Item Frame", Items.ITEM_FRAME, 251, 134, 194),
+        GLOW_ITEM_FRAME(Kind.DISPLAY, "Glow Item Frame", Items.GLOW_ITEM_FRAME, 219, 245, 103),
+        ARMOR_STAND(Kind.DISPLAY, "Armor Stand", Items.ARMOR_STAND, 226, 232, 241);
+
+        private final Kind kind;
+        private final String label;
+        private final Item icon;
+        private final Color fill;
+        private final Color line;
+
+        ClueType(Kind kind, String label, Item icon, int red, int green, int blue) {
+            this.kind = kind;
+            this.label = label;
+            this.icon = icon;
+            this.fill = new Color(red, green, blue, 30);
+            this.line = new Color(red, green, blue, 210);
+        }
+    }
+
+    private record Clue(BlockPos pos, ClueType type, Box box) {}
     private record Discovery(Clue clue, String breakdown) {}
 
     private static final Color CARD_BACKGROUND = new Color(12, 22, 34, 235);
-    private static final Color MARKER_FILL = new Color(77, 212, 200, 30);
-    private static final Color MARKER_LINE = new Color(77, 212, 200, 210);
-
     private final Setting<Boolean> worldMarkers = settings.getDefaultGroup().add(new BoolSetting.Builder()
         .name("world-markers")
-        .description("Highlight each known storage block within 96 blocks.")
+        .description("Draw color-coded outlines around known clues within 96 blocks.")
         .defaultValue(false).build());
 
     private final Setting<Integer> minimum = settings.getDefaultGroup().add(new IntSetting.Builder()
@@ -75,7 +108,7 @@ public final class StorageSurvey extends Module {
 
     private final Setting<Boolean> includeMachines = settings.getDefaultGroup().add(new BoolSetting.Builder()
         .name("include-machines")
-        .description("Count furnaces, hoppers, and dispensers as clues.")
+        .description("Count furnaces, hoppers, dispensers, and droppers as clues.")
         .defaultValue(true).build());
 
     private final Setting<Boolean> includeDisplays = settings.getDefaultGroup().add(new BoolSetting.Builder()
@@ -88,15 +121,25 @@ public final class StorageSurvey extends Module {
         .description("Include the last known contents of chunks unloaded in this session.")
         .defaultValue(true).build());
 
-    private final LinkedHashMap<Chunk, Integer> history = new LinkedHashMap<>(128, 0.75f, true);
+    private final LinkedHashMap<Chunk, Integer> history = new LinkedHashMap<>();
     private final ArrayDeque<String> journal = new ArrayDeque<>();
     private Set<Chunk> loaded = Set.of();
     private List<Discovery> discoveries = List.of();
     private final Vector3d projected = new Vector3d();
-    private List<BlockPos> renderPositions = List.of();
+    private List<Clue> markers = List.of();
     private List<Candidate> candidates = List.of();
     private ClientWorld scannedWorld;
     private int delay;
+
+    enum ChunkStatus { UNKNOWN, LOADED, CLUES, CACHED }
+
+    ChunkStatus chunkStatus(int x, int z) {
+        if (!isActive() || mc.world == null || mc.world != scannedWorld) return ChunkStatus.UNKNOWN;
+        Chunk chunk = new Chunk(x, z);
+        Integer count = history.get(chunk);
+        if (loaded.contains(chunk)) return count != null && count > 0 ? ChunkStatus.CLUES : ChunkStatus.LOADED;
+        return showHistory.get() && count != null ? ChunkStatus.CACHED : ChunkStatus.UNKNOWN;
+    }
 
     public StorageSurvey() {
         super(ExplorationAddon.CATEGORY, "storage-survey", "Ranks observed chunks by storage blocks, machines and displays.");
@@ -141,8 +184,8 @@ public final class StorageSurvey extends Module {
     @EventHandler
     private void onRender(Render3DEvent event) {
         if (!worldMarkers.get() || mc.world != scannedWorld) return;
-        for (BlockPos pos : renderPositions) {
-            event.renderer.box(new Box(pos), MARKER_FILL, MARKER_LINE, ShapeMode.Both, 0);
+        for (Clue clue : markers) {
+            event.renderer.box(clue.box(), clue.type().fill, clue.type().line, ShapeMode.Both, 0);
         }
     }
 
@@ -164,7 +207,8 @@ public final class StorageSurvey extends Module {
     }
 
     private void drawCard(Render2DEvent event, Clue clue, long distance, String detail) {
-        String title = clue.label() + "  |  " + distance + " m";
+        ClueType type = clue.type();
+        String title = type.label + "  |  " + distance + " m";
         TextRenderer text = TextRenderer.get();
         double width = Math.max(text.getWidth(title, true), text.getWidth(detail, true)) + 34;
         double line = text.getHeight(true) + 2;
@@ -173,38 +217,29 @@ public final class StorageSurvey extends Module {
         NametagUtils.begin(projected, event.drawContext);
         Renderer2D.COLOR.begin();
         Renderer2D.COLOR.quad(x, y, width, 2 * line + 8, CARD_BACKGROUND);
-        Renderer2D.COLOR.quad(x, y, 2, 2 * line + 8, MARKER_LINE);
+        Renderer2D.COLOR.quad(x, y, 2, 2 * line + 8, type.line);
         Renderer2D.COLOR.render();
         text.beginBig();
-        text.render(title, x + 26, y + 4, MARKER_LINE, true);
+        text.render(title, x + 26, y + 4, type.line, true);
         text.render(detail, x + 26, y + 4 + line, Color.WHITE, true);
         text.end();
-        var icon = switch (clue.label()) {
-            case "Chest" -> Items.CHEST;
-            case "Barrel" -> Items.BARREL;
-            case "Shulker Box" -> Items.SHULKER_BOX;
-            case "Hopper" -> Items.HOPPER;
-            case "Dispenser" -> Items.DISPENSER;
-            case "Furnace" -> Items.FURNACE;
-            case "Item Frame" -> Items.ITEM_FRAME;
-            default -> Items.ARMOR_STAND;
-        };
-        RenderUtils.drawItem(event.drawContext, icon.getDefaultStack(), (int) x + 6, (int) y + 5, 1, false);
+        RenderUtils.drawItem(event.drawContext, type.icon.getDefaultStack(), (int) x + 6, (int) y + 5, 1, false);
         NametagUtils.end(event.drawContext);
     }
 
     private static void addClue(List<Clue> clues, Map<Chunk, Integer> counts, BlockPos pos,
-                                BlockPos player, Kind kind, String label) {
+                                BlockPos player, ClueType type, Box entityBox) {
         counts.merge(Chunk.at(pos), 1, Integer::sum);
         if (pos.getSquaredDistance(player) <= 96 * 96) {
-            clues.add(new Clue(pos.toImmutable(), kind, label));
+            BlockPos location = pos.toImmutable();
+            clues.add(new Clue(location, type, entityBox == null ? new Box(location) : entityBox));
         }
     }
 
     private void updateCards(List<Clue> clues, BlockPos player) {
         Map<Chunk, int[]> breakdowns = new HashMap<>();
         for (Clue clue : clues) {
-            breakdowns.computeIfAbsent(Chunk.at(clue.pos()), key -> new int[3])[clue.kind().ordinal()]++;
+            breakdowns.computeIfAbsent(Chunk.at(clue.pos()), key -> new int[3])[clue.type().kind.ordinal()]++;
         }
         clues.sort(Comparator.comparingDouble(clue -> clue.pos().getSquaredDistance(player)));
         Set<Chunk> seen = new HashSet<>();
@@ -222,7 +257,7 @@ public final class StorageSurvey extends Module {
 
     private void reset() {
         candidates = List.of();
-        renderPositions = List.of();
+        markers = List.of();
         discoveries = List.of();
         loaded = Set.of();
         journal.clear();
@@ -261,27 +296,40 @@ public final class StorageSurvey extends Module {
         }
         List<Clue> clues = new ArrayList<>();
         for (var entity : Utils.blockEntities()) {
-            switch (entity) {
-                case ChestBlockEntity chest -> addClue(clues, counts, chest.getPos(), player, Kind.STORAGE, "Chest");
-                case BarrelBlockEntity barrel -> addClue(clues, counts, barrel.getPos(), player, Kind.STORAGE, "Barrel");
-                case ShulkerBoxBlockEntity box -> addClue(clues, counts, box.getPos(), player, Kind.STORAGE, "Shulker Box");
-                case AbstractFurnaceBlockEntity furnace when includeMachines.get() -> addClue(clues, counts, furnace.getPos(), player, Kind.MACHINE, "Furnace");
-                case HopperBlockEntity hopper when includeMachines.get() -> addClue(clues, counts, hopper.getPos(), player, Kind.MACHINE, "Hopper");
-                case DispenserBlockEntity dispenser when includeMachines.get() -> addClue(clues, counts, dispenser.getPos(), player, Kind.MACHINE, "Dispenser");
-                default -> {}
+            ClueType type = switch (entity) {
+                case TrappedChestBlockEntity ignored -> ClueType.TRAPPED_CHEST;
+                case ChestBlockEntity ignored -> ClueType.CHEST;
+                case BarrelBlockEntity ignored -> ClueType.BARREL;
+                case ShulkerBoxBlockEntity ignored -> ClueType.SHULKER_BOX;
+                case FurnaceBlockEntity ignored -> ClueType.FURNACE;
+                case BlastFurnaceBlockEntity ignored -> ClueType.BLAST_FURNACE;
+                case SmokerBlockEntity ignored -> ClueType.SMOKER;
+                case HopperBlockEntity ignored -> ClueType.HOPPER;
+                case DropperBlockEntity ignored -> ClueType.DROPPER;
+                case DispenserBlockEntity ignored -> ClueType.DISPENSER;
+                default -> null;
+            };
+            if (type != null && (type.kind != Kind.MACHINE || includeMachines.get())) {
+                addClue(clues, counts, entity.getPos(), player, type, null);
             }
         }
-        for (var entity : world.getEntities()) {
-            switch (entity) {
-                case ItemFrameEntity frame when includeDisplays.get() -> addClue(clues, counts, frame.getBlockPos(), player, Kind.DISPLAY, "Item Frame");
-                case ArmorStandEntity stand when includeDisplays.get() -> addClue(clues, counts, stand.getBlockPos(), player, Kind.DISPLAY, "Armor Stand");
-                default -> {}
+        if (includeDisplays.get()) {
+            for (var entity : world.getEntities()) {
+                ClueType type = switch (entity) {
+                    case GlowItemFrameEntity ignored -> ClueType.GLOW_ITEM_FRAME;
+                    case ItemFrameEntity ignored -> ClueType.ITEM_FRAME;
+                    case ArmorStandEntity ignored -> ClueType.ARMOR_STAND;
+                    default -> null;
+                };
+                if (type != null) {
+                    addClue(clues, counts, entity.getBlockPos(), player, type, entity.getBoundingBox());
+                }
             }
         }
 
         updateCards(clues, player);
-        renderPositions = worldMarkers.get()
-            ? clues.stream().filter(clue -> clue.kind() == Kind.STORAGE).map(Clue::pos).distinct().limit(256).toList()
+        markers = worldMarkers.get()
+            ? clues.stream().distinct().limit(256).toList()
             : List.of();
 
         for (Chunk chunk : loaded) {
@@ -289,7 +337,7 @@ public final class StorageSurvey extends Module {
         }
         for (Chunk chunk : current) {
             if (!loaded.contains(chunk)) log("Loaded", chunk);
-            history.put(chunk, counts.getOrDefault(chunk, 0));
+            history.putLast(chunk, counts.getOrDefault(chunk, 0));
         }
         while (history.size() > 4096) history.pollFirstEntry();
         loaded = current;

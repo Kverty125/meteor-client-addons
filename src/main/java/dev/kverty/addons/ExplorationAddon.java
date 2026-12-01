@@ -7,8 +7,8 @@ import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 
 public final class ExplorationAddon extends MeteorAddon {
-    public static final Category CATEGORY = new Category("Exploration");
-    public static final HudGroup HUD_GROUP = new HudGroup("Exploration");
+    public static final Category CATEGORY = new Category("Donut");
+    public static final HudGroup HUD_GROUP = new HudGroup("Donut");
 
     @Override
     public void onInitialize() {
@@ -18,6 +18,7 @@ public final class ExplorationAddon extends MeteorAddon {
         Modules.get().add(new AutoSell());
         Modules.get().add(new CommandBinds());
         Hud.get().register(StorageHud.INFO);
+        Hud.get().register(ChunkMapHud.INFO);
         com.mojang.logging.LogUtils.getLogger().info("Meteor Client Addons initialized");
     }
 

@@ -4,12 +4,22 @@ Unofficial exploration utilities for Minecraft Java 1.21.11 and Meteor Client.
 
 ## Storage Survey
 
-Enable **Exploration → Storage Survey** in Meteor and add the **Storage Survey**
+Enable **Donut → Storage Survey** in Meteor and add the **Storage Survey**
 element in the HUD editor. The panel ranks up to five loaded chunks by the number
 of known storage blocks, machines, and displays. Each row shows the center coordinates,
 clue count, and horizontal distance. Adjust **Min Containers** to filter rows.
 The north-up grid shows candidates within five chunks of the player. Enable
-**World Markers** to outline nearby storage blocks.
+**World Markers** for color-coded outlines of nearby storage, machines, and
+displays. Use **Include Machines** and **Include Displays** to toggle those groups.
+
+## Chunk Map
+
+Enable **Donut → Storage Survey**, then open Meteor's HUD editor, add
+**Donut → Chunk Map**, and turn the HUD on. The north-up map displays an
+11 × 11 grid centered on the player's chunk. Blue marks loaded chunks, teal
+marks loaded chunks with clues, amber marks cached chunks, and dark cells are
+unknown. The white dot marks the player's chunk. The map shows nearby
+observations independently of the five ranked results and **Min Containers**.
 
 The survey uses block entities already present in the client world. A cluster is
 a clue, and generated structures can also contain storage. Double chests count
@@ -25,7 +35,7 @@ alongside Meteor. The build targets Meteor Client 1.21.11-86.
 
 All modules are packaged in the same add-on JAR. Meteor Client is installed separately.
 
-Open a single-player world, then open the **Exploration → Trading Demo** settings.
+Open a single-player world, then open the **Donut → Trading Demo** settings.
 Use **Scan next listing** to inspect one simulated auction listing, or enable the
 module to scan every five seconds and show results in chat. The demo applies a
 maximum purchase price and minimum profit, then simulates a purchase and resale.
@@ -41,8 +51,7 @@ once with default settings. The simulated balance should increase from 1000 to 1
 Storage Survey records observed chunk loads and unloads while enabled. Open its
 settings and refresh the session journal to see recent changes. Amber cells are
 last-known clue counts from unloaded chunks. History clears when switching
-worlds or disabling the module. World Markers draws up to 256 nearest known
-chests, barrels, and shulker boxes within 96 blocks.
+worlds or disabling the module. World Markers draws up to 256 nearby clues within 96 blocks.
 
 Auction Watch displays live DonutSMP auction listings via the official read API.
 Set the `DONUTSMP_API_KEY` environment variable in the Minecraft launch process
@@ -55,15 +64,14 @@ Purchases and sales are performed manually in the game.
 Storage Survey also looks for furnaces, hoppers, dispensers, item frames and armor
 stands. With **Discovery Cards** enabled, the nearest on-screen clue gets a
 floating label with its distance and a breakdown of nearby clues in the same
-chunk. Chunk ranking counts all supported clues. The 3D container setting still
-outlines storage blocks only.
+chunk. Chunk ranking counts all supported clues. The card accent matches the color of the 3D outline.
 
 Use **Include Machines** and **Include Displays** to tune the scanner. The
 module settings let you copy a candidate chunk center as X/Z coordinates.
 
 ## Command Binds
 
-Enable **Exploration → Command Binds** and enter a command, choose a key, then click **Add bind**. Add more as needed or remove them from the list. Existing settings migrate automatically. Each configured slot sends its command on release during gameplay.
+Enable **Donut → Command Binds** and enter a command, choose a key, then click **Add bind**. Add more as needed or remove them from the list. Existing settings migrate automatically. Each configured slot sends its command on release during gameplay.
 
 ## Findings and waypoints
 
