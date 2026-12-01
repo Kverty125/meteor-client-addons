@@ -57,3 +57,6 @@ stands. With **Discovery Cards** enabled, the nearest on-screen clue gets a
 floating label with its distance and a breakdown of nearby clues in the same
 chunk. Chunk ranking counts all supported clues. The 3D container setting still
 outlines storage blocks only.
+
+Use **Include Machines** and **Include Displays** to tune the scanner. The
+module settings let you copy a candidate chunk center as X/Z coordinates.

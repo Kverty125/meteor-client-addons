@@ -71,6 +71,16 @@ public final class StorageSurvey extends Module {
         .description("Show one floating card beside an on-screen clue.")
         .defaultValue(true).build());
 
+    private final Setting<Boolean> includeMachines = settings.getDefaultGroup().add(new BoolSetting.Builder()
+        .name("include-machines")
+        .description("Count furnaces, hoppers, and dispensers as clues.")
+        .defaultValue(true).build());
+
+    private final Setting<Boolean> includeDisplays = settings.getDefaultGroup().add(new BoolSetting.Builder()
+        .name("include-displays")
+        .description("Count item frames and armor stands as clues.")
+        .defaultValue(true).build());
+
     private final Setting<Boolean> showHistory = settings.getDefaultGroup().add(new BoolSetting.Builder()
         .name("show-cached-chunks")
         .description("Include the last known contents of chunks unloaded in this session.")
@@ -98,10 +108,20 @@ public final class StorageSurvey extends Module {
     public WWidget getWidget(GuiTheme theme) {
         var list = theme.verticalList();
         var summary = list.add(theme.label("Session journal")).widget();
+        var copyStatus = list.add(theme.label("Copy a candidate's X/Z coordinates.")).widget();
         var rows = list.add(theme.verticalList()).widget();
         Runnable refresh = () -> {
             summary.set("Session journal | " + history.size() + " tracked chunks");
             rows.clear();
+            for (Candidate candidate : candidates()) {
+                String coordinates = (candidate.chunkX() * 16 + 8) + " " + (candidate.chunkZ() * 16 + 8);
+                var button = rows.add(theme.button("Copy " + coordinates
+                    + (candidate.cached() ? " (cached)" : ""))).widget();
+                button.action = () -> {
+                    mc.keyboard.setClipboard(coordinates);
+                    copyStatus.set("Copied " + coordinates);
+                };
+            }
             journal.forEach(line -> rows.add(theme.label(line)));
         };
         list.add(theme.button("Refresh journal")).widget().action = refresh;
@@ -229,16 +249,16 @@ public final class StorageSurvey extends Module {
                 case ChestBlockEntity chest -> addClue(clues, counts, chest.getPos(), player, Kind.STORAGE, "Chest");
                 case BarrelBlockEntity barrel -> addClue(clues, counts, barrel.getPos(), player, Kind.STORAGE, "Barrel");
                 case ShulkerBoxBlockEntity box -> addClue(clues, counts, box.getPos(), player, Kind.STORAGE, "Shulker Box");
-                case AbstractFurnaceBlockEntity furnace -> addClue(clues, counts, furnace.getPos(), player, Kind.MACHINE, "Furnace");
-                case HopperBlockEntity hopper -> addClue(clues, counts, hopper.getPos(), player, Kind.MACHINE, "Hopper");
-                case DispenserBlockEntity dispenser -> addClue(clues, counts, dispenser.getPos(), player, Kind.MACHINE, "Dispenser");
+                case AbstractFurnaceBlockEntity furnace when includeMachines.get() -> addClue(clues, counts, furnace.getPos(), player, Kind.MACHINE, "Furnace");
+                case HopperBlockEntity hopper when includeMachines.get() -> addClue(clues, counts, hopper.getPos(), player, Kind.MACHINE, "Hopper");
+                case DispenserBlockEntity dispenser when includeMachines.get() -> addClue(clues, counts, dispenser.getPos(), player, Kind.MACHINE, "Dispenser");
                 default -> {}
             }
         }
         for (var entity : world.getEntities()) {
             switch (entity) {
-                case ItemFrameEntity frame -> addClue(clues, counts, frame.getBlockPos(), player, Kind.DISPLAY, "Item Frame");
-                case ArmorStandEntity stand -> addClue(clues, counts, stand.getBlockPos(), player, Kind.DISPLAY, "Armor Stand");
+                case ItemFrameEntity frame when includeDisplays.get() -> addClue(clues, counts, frame.getBlockPos(), player, Kind.DISPLAY, "Item Frame");
+                case ArmorStandEntity stand when includeDisplays.get() -> addClue(clues, counts, stand.getBlockPos(), player, Kind.DISPLAY, "Armor Stand");
                 default -> {}
             }
         }
