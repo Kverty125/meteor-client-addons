@@ -13,6 +13,7 @@ public final class ExplorationAddon extends MeteorAddon {
     @Override
     public void onInitialize() {
         Modules.get().add(new StorageSurvey());
+        Modules.get().add(new TradingDemo());
         Hud.get().register(StorageHud.INFO);
     }
 
