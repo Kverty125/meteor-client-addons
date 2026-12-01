@@ -15,6 +15,7 @@ public final class StorageHud extends HudElement {
 
     private static final Color BACKGROUND = new Color(12, 22, 34, 225);
     private static final Color ACCENT = new Color(77, 212, 200);
+    private static final Color CACHED = new Color(225, 160, 70);
     private static final Color GRID = new Color(32, 49, 65, 230);
     private static final Color PLAYER = new Color(255, 255, 255);
     private static final int PADDING = 6;
@@ -36,7 +37,8 @@ public final class StorageHud extends HudElement {
             int x = candidate.chunkX() * 16 + 8;
             int z = candidate.chunkZ() * 16 + 8;
             lines.add(x + ", " + z + "  |  " + candidate.containers()
-                + " storage  |  " + Math.round(Math.sqrt(candidate.distanceSquared())) + " m");
+                + " storage  |  " + Math.round(Math.sqrt(candidate.distanceSquared())) + " m"
+                + (candidate.cached() ? " | cached" : ""));
         }
         if (lines.size() == 1) lines.add(survey.isActive() ? "No clusters found" : "Module disabled");
 
@@ -71,7 +73,7 @@ public final class StorageHud extends HudElement {
             int dz = candidate.chunkZ() - centerZ;
             if (Math.abs(dx) > RADIUS || Math.abs(dz) > RADIUS) continue;
             renderer.quad(left + (dx + RADIUS) * CELL, top + (dz + RADIUS) * CELL,
-                CELL - 1, CELL - 1, ACCENT);
+                CELL - 1, CELL - 1, candidate.cached() ? CACHED : ACCENT);
         }
         renderer.quad(left + RADIUS * CELL + 2, top + RADIUS * CELL + 2, 2, 2, PLAYER);
     }

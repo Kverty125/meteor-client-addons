@@ -14,6 +14,7 @@ public final class ExplorationAddon extends MeteorAddon {
     public void onInitialize() {
         Modules.get().add(new StorageSurvey());
         Modules.get().add(new TradingDemo());
+        Modules.get().add(new AuctionWatch());
         Hud.get().register(StorageHud.INFO);
     }
 
