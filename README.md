@@ -63,7 +63,7 @@ module settings let you copy a candidate chunk center as X/Z coordinates.
 
 ## Command Binds
 
-Enable **Exploration → Command Binds** and set a key and command in any of the three slots. Slots start empty. Existing user settings are preserved. Each configured slot sends its command on release during gameplay.
+Enable **Exploration → Command Binds** and enter a command, choose a key, then click **Add bind**. Add more as needed or remove them from the list. Existing settings migrate automatically. Each configured slot sends its command on release during gameplay.
 
 ## Findings and waypoints
 

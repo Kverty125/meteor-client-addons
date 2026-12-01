@@ -23,6 +23,8 @@ import net.minecraft.block.entity.HopperBlockEntity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.entity.decoration.ItemFrameEntity;
 import org.joml.Vector3d;
+import net.minecraft.item.Items;
+import meteordevelopment.meteorclient.utils.render.RenderUtils;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.utils.render.color.Color;
@@ -156,27 +158,39 @@ public final class StorageSurvey extends Module {
                 || projected.y < 30 || projected.y > event.screenHeight - 15) continue;
 
             long distance = Math.round(Math.sqrt(pos.getSquaredDistance(mc.player.getBlockPos())));
-            drawCard(clue.label() + "  |  " + distance + " m", discovery.breakdown());
+            drawCard(event, clue, distance, discovery.breakdown());
             break;
         }
     }
 
-    private void drawCard(String title, String detail) {
+    private void drawCard(Render2DEvent event, Clue clue, long distance, String detail) {
+        String title = clue.label() + "  |  " + distance + " m";
         TextRenderer text = TextRenderer.get();
-        double width = Math.max(text.getWidth(title, true), text.getWidth(detail, true)) + 14;
+        double width = Math.max(text.getWidth(title, true), text.getWidth(detail, true)) + 34;
         double line = text.getHeight(true) + 2;
         double x = -width / 2;
         double y = -2 * line - 12;
-        NametagUtils.begin(projected);
+        NametagUtils.begin(projected, event.drawContext);
         Renderer2D.COLOR.begin();
         Renderer2D.COLOR.quad(x, y, width, 2 * line + 8, CARD_BACKGROUND);
         Renderer2D.COLOR.quad(x, y, 2, 2 * line + 8, MARKER_LINE);
         Renderer2D.COLOR.render();
         text.beginBig();
-        text.render(title, x + 7, y + 4, MARKER_LINE, true);
-        text.render(detail, x + 7, y + 4 + line, Color.WHITE, true);
+        text.render(title, x + 26, y + 4, MARKER_LINE, true);
+        text.render(detail, x + 26, y + 4 + line, Color.WHITE, true);
         text.end();
-        NametagUtils.end();
+        var icon = switch (clue.label()) {
+            case "Chest" -> Items.CHEST;
+            case "Barrel" -> Items.BARREL;
+            case "Shulker Box" -> Items.SHULKER_BOX;
+            case "Hopper" -> Items.HOPPER;
+            case "Dispenser" -> Items.DISPENSER;
+            case "Furnace" -> Items.FURNACE;
+            case "Item Frame" -> Items.ITEM_FRAME;
+            default -> Items.ARMOR_STAND;
+        };
+        RenderUtils.drawItem(event.drawContext, icon.getDefaultStack(), (int) x + 6, (int) y + 5, 1, false);
+        NametagUtils.end(event.drawContext);
     }
 
     private static void addClue(List<Clue> clues, Map<Chunk, Integer> counts, BlockPos pos,
