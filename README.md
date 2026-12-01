@@ -60,3 +60,11 @@ outlines storage blocks only.
 
 Use **Include Machines** and **Include Displays** to tune the scanner. The
 module settings let you copy a candidate chunk center as X/Z coordinates.
+
+## Command Binds
+
+Enable **Exploration → Command Binds**. The first slot runs `/rtp` on
+the physical **R** key by default. Change its command or key in the module
+settings, or configure either of the two empty slots. Each binding sends
+a single command on release during gameplay. The server decides whether the
+command is available.
