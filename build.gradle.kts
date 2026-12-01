@@ -27,6 +27,7 @@ dependencies {
 
     // Meteor
     modImplementation(libs.meteor.client)
+    modImplementation("net.fabricmc.fabric-api:fabric-api:0.141.4+1.21.11")
 }
 
 tasks {
@@ -63,5 +64,14 @@ tasks {
         options.release = 21
         options.compilerArgs.add("-Xlint:deprecation")
         options.compilerArgs.add("-Xlint:unchecked")
+    }
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "meteor-client-addons-test"
+        enableGameTests = false
+        enableClientGameTests = true
     }
 }
