@@ -5,12 +5,11 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
-import org.lwjgl.glfw.GLFW;
 
 public final class CommandBinds extends Module {
     public CommandBinds() {
         super(ExplorationAddon.CATEGORY, "command-binds", "Runs a chat command when a bound key is released.");
-        addSlot("First", "/rtp", Keybind.fromKey(GLFW.GLFW_KEY_R));
+        addSlot("First", "", Keybind.none());
         addSlot("Second", "", Keybind.none());
         addSlot("Third", "", Keybind.none());
     }

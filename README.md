@@ -63,8 +63,8 @@ module settings let you copy a candidate chunk center as X/Z coordinates.
 
 ## Command Binds
 
-Enable **Exploration → Command Binds**. The first slot runs `/rtp` on
-the physical **R** key by default. Change its command or key in the module
-settings, or configure either of the two empty slots. Each binding sends
-a single command on release during gameplay. The server decides whether the
-command is available.
+Enable **Exploration → Command Binds** and set a key and command in any of the three slots. Slots start empty. Existing user settings are preserved. Each configured slot sends its command on release during gameplay.
+
+## Findings and waypoints
+
+Open **Storage Survey → Open findings** to refresh the candidate list, copy X/Z, or save a named Meteor waypoint. Waypoints use the chunk center at the player's current height. Enable Meteor's Waypoints display to see them in-world.

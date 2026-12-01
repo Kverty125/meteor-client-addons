@@ -107,6 +107,8 @@ public final class StorageSurvey extends Module {
     @Override
     public WWidget getWidget(GuiTheme theme) {
         var list = theme.verticalList();
+        var findings = list.add(theme.button("Open findings")).widget();
+        findings.action = () -> mc.setScreen(new FindingsScreen(theme, this));
         var summary = list.add(theme.label("Session journal")).widget();
         var copyStatus = list.add(theme.label("Copy a candidate's X/Z coordinates.")).widget();
         var rows = list.add(theme.verticalList()).widget();
