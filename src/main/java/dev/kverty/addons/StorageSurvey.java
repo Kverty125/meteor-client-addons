@@ -6,6 +6,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.events.render.Render3DEvent;
+import meteordevelopment.meteorclient.renderer.ShapeMode;
+import meteordevelopment.meteorclient.settings.BoolSetting;
+import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
@@ -17,11 +21,20 @@ import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 
 public final class StorageSurvey extends Module {
-    public record Candidate(int chunkX, int chunkZ, int containers, long distanceSquared) {}
+    public record Candidate(int chunkX, int chunkZ, int containers, long distanceSquared, BlockPos marker) {}
 
     private record Chunk(int x, int z) {}
+
+    private static final Color MARKER_FILL = new Color(77, 212, 200, 30);
+    private static final Color MARKER_LINE = new Color(77, 212, 200, 210);
+
+    private final Setting<Boolean> worldMarkers = settings.getDefaultGroup().add(new BoolSetting.Builder()
+        .name("world-markers")
+        .description("Highlight a representative container in each matching chunk.")
+        .defaultValue(false).build());
 
     private final Setting<Integer> minimum = settings.getDefaultGroup().add(new IntSetting.Builder()
         .name("min-containers")
@@ -38,6 +51,14 @@ public final class StorageSurvey extends Module {
 
     public List<Candidate> candidates() {
         return isActive() && mc.world != null && mc.world == scannedWorld ? candidates : List.of();
+    }
+
+    @EventHandler
+    private void onRender(Render3DEvent event) {
+        if (!worldMarkers.get()) return;
+        for (Candidate candidate : candidates()) {
+            event.renderer.box(new Box(candidate.marker()), MARKER_FILL, MARKER_LINE, ShapeMode.Both, 0);
+        }
     }
 
     private void reset() {
@@ -67,22 +88,26 @@ public final class StorageSurvey extends Module {
         if (delay-- > 0) return;
         delay = 19;
 
+        BlockPos player = mc.player.getBlockPos();
         Map<Chunk, Integer> counts = new HashMap<>();
+        Map<Chunk, BlockPos> markers = new HashMap<>();
         for (var entity : Utils.blockEntities()) {
             if (!(entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity
                 || entity instanceof ShulkerBoxBlockEntity)) continue;
             BlockPos pos = entity.getPos();
-            counts.merge(new Chunk(pos.getX() >> 4, pos.getZ() >> 4), 1, Integer::sum);
+            Chunk chunk = new Chunk(pos.getX() >> 4, pos.getZ() >> 4);
+            counts.merge(chunk, 1, Integer::sum);
+            markers.merge(chunk, pos.toImmutable(), (first, second) ->
+                first.getSquaredDistance(player) <= second.getSquaredDistance(player) ? first : second);
         }
 
-        BlockPos player = mc.player.getBlockPos();
         List<Candidate> matches = new ArrayList<>();
         for (var entry : counts.entrySet()) {
             if (entry.getValue() < minimum.get()) continue;
             Chunk chunk = entry.getKey();
             long dx = (long) chunk.x() * 16 + 8 - player.getX();
             long dz = (long) chunk.z() * 16 + 8 - player.getZ();
-            matches.add(new Candidate(chunk.x(), chunk.z(), entry.getValue(), dx * dx + dz * dz));
+            matches.add(new Candidate(chunk.x(), chunk.z(), entry.getValue(), dx * dx + dz * dz, markers.get(chunk)));
         }
 
         matches.sort(Comparator.comparingInt(Candidate::containers).reversed()
