@@ -13,6 +13,16 @@ import meteordevelopment.meteorclient.gui.widgets.WWidget;
 import java.util.Map;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
+import meteordevelopment.meteorclient.events.render.Render2DEvent;
+import meteordevelopment.meteorclient.renderer.Renderer2D;
+import meteordevelopment.meteorclient.renderer.text.TextRenderer;
+import meteordevelopment.meteorclient.utils.render.NametagUtils;
+import net.minecraft.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.block.entity.DispenserBlockEntity;
+import net.minecraft.block.entity.HopperBlockEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.decoration.ItemFrameEntity;
+import org.joml.Vector3d;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.utils.render.color.Color;
@@ -30,10 +40,19 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 
 public final class StorageSurvey extends Module {
-    public record Candidate(int chunkX, int chunkZ, int containers, long distanceSquared, boolean cached) {}
+    public record Candidate(int chunkX, int chunkZ, int clues, long distanceSquared, boolean cached) {}
 
-    private record Chunk(int x, int z) {}
+    private record Chunk(int x, int z) {
+        static Chunk at(BlockPos pos) {
+            return new Chunk(pos.getX() >> 4, pos.getZ() >> 4);
+        }
+    }
 
+    private enum Kind { STORAGE, MACHINE, DISPLAY }
+    private record Clue(BlockPos pos, Kind kind, String label) {}
+    private record Discovery(Clue clue, String breakdown) {}
+
+    private static final Color CARD_BACKGROUND = new Color(12, 22, 34, 235);
     private static final Color MARKER_FILL = new Color(77, 212, 200, 30);
     private static final Color MARKER_LINE = new Color(77, 212, 200, 210);
 
@@ -44,8 +63,13 @@ public final class StorageSurvey extends Module {
 
     private final Setting<Integer> minimum = settings.getDefaultGroup().add(new IntSetting.Builder()
         .name("min-containers")
-        .description("Minimum number of storage blocks in a chunk.")
+        .description("Minimum number of storage blocks, machines and displays in a chunk.")
         .defaultValue(3).range(1, 128).sliderRange(1, 32).build());
+
+    private final Setting<Boolean> discoveryCards = settings.getDefaultGroup().add(new BoolSetting.Builder()
+        .name("discovery-cards")
+        .description("Show one floating card beside an on-screen clue.")
+        .defaultValue(true).build());
 
     private final Setting<Boolean> showHistory = settings.getDefaultGroup().add(new BoolSetting.Builder()
         .name("show-cached-chunks")
@@ -55,13 +79,15 @@ public final class StorageSurvey extends Module {
     private final LinkedHashMap<Chunk, Integer> history = new LinkedHashMap<>(128, 0.75f, true);
     private final ArrayDeque<String> journal = new ArrayDeque<>();
     private Set<Chunk> loaded = Set.of();
+    private List<Discovery> discoveries = List.of();
+    private final Vector3d projected = new Vector3d();
     private List<BlockPos> renderPositions = List.of();
     private List<Candidate> candidates = List.of();
     private ClientWorld scannedWorld;
     private int delay;
 
     public StorageSurvey() {
-        super(ExplorationAddon.CATEGORY, "storage-survey", "Ranks loaded chunks by known storage blocks.");
+        super(ExplorationAddon.CATEGORY, "storage-survey", "Ranks observed chunks by storage blocks, machines and displays.");
     }
 
     public List<Candidate> candidates() {
@@ -96,9 +122,72 @@ public final class StorageSurvey extends Module {
         }
     }
 
+    @EventHandler
+    private void onCard(Render2DEvent event) {
+        if (!discoveryCards.get() || mc.world != scannedWorld || mc.player == null) return;
+        for (Discovery discovery : discoveries) {
+            Clue clue = discovery.clue();
+            BlockPos pos = clue.pos();
+            projected.set(pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5);
+            if (!NametagUtils.to2D(projected, 0.9, false)) continue;
+            if (projected.x < 12 || projected.x > event.screenWidth - 12
+                || projected.y < 30 || projected.y > event.screenHeight - 15) continue;
+
+            long distance = Math.round(Math.sqrt(pos.getSquaredDistance(mc.player.getBlockPos())));
+            drawCard(clue.label() + "  |  " + distance + " m", discovery.breakdown());
+            break;
+        }
+    }
+
+    private void drawCard(String title, String detail) {
+        TextRenderer text = TextRenderer.get();
+        double width = Math.max(text.getWidth(title, true), text.getWidth(detail, true)) + 14;
+        double line = text.getHeight(true) + 2;
+        double x = -width / 2;
+        double y = -2 * line - 12;
+        NametagUtils.begin(projected);
+        Renderer2D.COLOR.begin();
+        Renderer2D.COLOR.quad(x, y, width, 2 * line + 8, CARD_BACKGROUND);
+        Renderer2D.COLOR.quad(x, y, 2, 2 * line + 8, MARKER_LINE);
+        Renderer2D.COLOR.render();
+        text.beginBig();
+        text.render(title, x + 7, y + 4, MARKER_LINE, true);
+        text.render(detail, x + 7, y + 4 + line, Color.WHITE, true);
+        text.end();
+        NametagUtils.end();
+    }
+
+    private static void addClue(List<Clue> clues, Map<Chunk, Integer> counts, BlockPos pos,
+                                BlockPos player, Kind kind, String label) {
+        counts.merge(Chunk.at(pos), 1, Integer::sum);
+        if (pos.getSquaredDistance(player) <= 96 * 96) {
+            clues.add(new Clue(pos.toImmutable(), kind, label));
+        }
+    }
+
+    private void updateCards(List<Clue> clues, BlockPos player) {
+        Map<Chunk, int[]> breakdowns = new HashMap<>();
+        for (Clue clue : clues) {
+            breakdowns.computeIfAbsent(Chunk.at(clue.pos()), key -> new int[3])[clue.kind().ordinal()]++;
+        }
+        clues.sort(Comparator.comparingDouble(clue -> clue.pos().getSquaredDistance(player)));
+        Set<Chunk> seen = new HashSet<>();
+        List<Discovery> cards = new ArrayList<>();
+        for (Clue clue : clues) {
+            Chunk chunk = Chunk.at(clue.pos());
+            if (!seen.add(chunk)) continue;
+            int[] totals = breakdowns.get(chunk);
+            cards.add(new Discovery(clue, totals[0] + " storage  |  " + totals[1]
+                + " machines  |  " + totals[2] + " displays"));
+            if (cards.size() == 24) break;
+        }
+        discoveries = cards;
+    }
+
     private void reset() {
         candidates = List.of();
         renderPositions = List.of();
+        discoveries = List.of();
         loaded = Set.of();
         journal.clear();
         history.clear();
@@ -134,18 +223,30 @@ public final class StorageSurvey extends Module {
             var pos = chunk.getPos();
             current.add(new Chunk(pos.x, pos.z));
         }
-        List<BlockPos> positions = new ArrayList<>();
+        List<Clue> clues = new ArrayList<>();
         for (var entity : Utils.blockEntities()) {
-            if (!(entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity
-                || entity instanceof ShulkerBoxBlockEntity)) continue;
-            BlockPos pos = entity.getPos();
-            Chunk chunk = new Chunk(pos.getX() >> 4, pos.getZ() >> 4);
-            counts.merge(chunk, 1, Integer::sum);
-            if (worldMarkers.get() && pos.getSquaredDistance(player) <= 96 * 96) positions.add(pos.toImmutable());
+            switch (entity) {
+                case ChestBlockEntity chest -> addClue(clues, counts, chest.getPos(), player, Kind.STORAGE, "Chest");
+                case BarrelBlockEntity barrel -> addClue(clues, counts, barrel.getPos(), player, Kind.STORAGE, "Barrel");
+                case ShulkerBoxBlockEntity box -> addClue(clues, counts, box.getPos(), player, Kind.STORAGE, "Shulker Box");
+                case AbstractFurnaceBlockEntity furnace -> addClue(clues, counts, furnace.getPos(), player, Kind.MACHINE, "Furnace");
+                case HopperBlockEntity hopper -> addClue(clues, counts, hopper.getPos(), player, Kind.MACHINE, "Hopper");
+                case DispenserBlockEntity dispenser -> addClue(clues, counts, dispenser.getPos(), player, Kind.MACHINE, "Dispenser");
+                default -> {}
+            }
+        }
+        for (var entity : world.getEntities()) {
+            switch (entity) {
+                case ItemFrameEntity frame -> addClue(clues, counts, frame.getBlockPos(), player, Kind.DISPLAY, "Item Frame");
+                case ArmorStandEntity stand -> addClue(clues, counts, stand.getBlockPos(), player, Kind.DISPLAY, "Armor Stand");
+                default -> {}
+            }
         }
 
-        positions.sort(Comparator.comparingDouble(pos -> pos.getSquaredDistance(player)));
-        renderPositions = List.copyOf(positions.subList(0, Math.min(256, positions.size())));
+        updateCards(clues, player);
+        renderPositions = worldMarkers.get()
+            ? clues.stream().filter(clue -> clue.kind() == Kind.STORAGE).map(Clue::pos).distinct().limit(256).toList()
+            : List.of();
 
         for (Chunk chunk : loaded) {
             if (!current.contains(chunk)) log("Unloaded", chunk);
@@ -168,7 +269,7 @@ public final class StorageSurvey extends Module {
         }
 
         matches.sort(Comparator.comparing(Candidate::cached)
-            .thenComparing(Comparator.comparingInt(Candidate::containers).reversed())
+            .thenComparing(Comparator.comparingInt(Candidate::clues).reversed())
             .thenComparingLong(Candidate::distanceSquared)
             .thenComparingInt(Candidate::chunkX).thenComparingInt(Candidate::chunkZ));
         candidates = List.copyOf(matches.subList(0, Math.min(5, matches.size())));

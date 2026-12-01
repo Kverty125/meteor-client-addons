@@ -16,3 +16,35 @@ jobs:
         with:
           name: meteor-client-addons
           path: build/libs/*.jar
+
+      - name: Launch Minecraft under a virtual display
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 7
+        run: |
+          set -o pipefail
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          timeout 330s xvfb-run -a ./gradlew --no-daemon runClient > minecraft-launch.log 2>&1 &
+          launcher=$!
+          trap 'kill "$launcher" 2>/dev/null || true' EXIT
+          for ((attempt=0; attempt<62; attempt++)); do
+            if grep -Fq 'Meteor Client Addons initialized' minecraft-launch.log; then
+              sleep 15
+              if ! kill -0 "$launcher" 2>/dev/null; then break; fi
+              echo 'Minecraft loaded the add-on and remained running for 15 seconds.'
+              exit 0
+            fi
+            if ! kill -0 "$launcher" 2>/dev/null; then break; fi
+            sleep 5
+          done
+          tail -100 minecraft-launch.log
+          exit 1
+      - name: Upload Minecraft launch log
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-launch-log
+          path: minecraft-launch.log
+          if-no-files-found: ignore

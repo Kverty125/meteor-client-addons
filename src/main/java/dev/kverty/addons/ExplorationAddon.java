@@ -16,6 +16,7 @@ public final class ExplorationAddon extends MeteorAddon {
         Modules.get().add(new TradingDemo());
         Modules.get().add(new AuctionWatch());
         Hud.get().register(StorageHud.INFO);
+        com.mojang.logging.LogUtils.getLogger().info("Meteor Client Addons initialized");
     }
 
     @Override

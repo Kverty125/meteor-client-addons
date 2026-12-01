@@ -36,8 +36,8 @@ public final class StorageHud extends HudElement {
         for (StorageSurvey.Candidate candidate : candidates) {
             int x = candidate.chunkX() * 16 + 8;
             int z = candidate.chunkZ() * 16 + 8;
-            lines.add(x + ", " + z + "  |  " + candidate.containers()
-                + " storage  |  " + Math.round(Math.sqrt(candidate.distanceSquared())) + " m"
+            lines.add(x + ", " + z + "  |  " + candidate.clues()
+                + " clues  |  " + Math.round(Math.sqrt(candidate.distanceSquared())) + " m"
                 + (candidate.cached() ? " | cached" : ""));
         }
         if (lines.size() == 1) lines.add(survey.isActive() ? "No clusters found" : "Module disabled");
