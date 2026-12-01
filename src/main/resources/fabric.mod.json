@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "meteor-client-addons",
+  "version": "${version}",
+  "name": "Meteor Client Addons",
+  "description": "Client-side exploration tools for Meteor Client.",
+  "contact": { "sources": "https://github.com/Kverty125/meteor-client-addons" },
+  "environment": "client",
+  "entrypoints": { "meteor": ["dev.kverty.addons.ExplorationAddon"] },
+  "depends": {
+    "java": ">=21",
+    "minecraft": "${mc_version}",
+    "meteor-client": "*"
+  }
+}
