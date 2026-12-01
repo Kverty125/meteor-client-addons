@@ -17,9 +17,17 @@ jobs:
           name: meteor-client-addons
           path: build/libs/*.jar
 
+      - name: Download prepared single-player world
+        if: github.event_name == 'pull_request'
+        run: |
+          git clone --depth 1 https://github.com/kirbycope/void-world-java.git "$RUNNER_TEMP/survey-world"
+          test -s "$RUNNER_TEMP/survey-world/level.dat"
+
       - name: Test discovery cards in single-player
         if: github.event_name == 'pull_request'
         timeout-minutes: 10
+        env:
+          SURVEY_WORLD: ${{ runner.temp }}/survey-world
         run: xvfb-run -a ./gradlew --no-daemon runClientGameTest
       - name: Upload single-player screenshots
         if: always() && github.event_name == 'pull_request'
