@@ -8,6 +8,11 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 public final class DiscoveryGameTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            client.options.getViewDistance().setValue(3);
+            client.options.getSimulationDistance().setValue(5);
+            client.options.getMaxFps().setValue(20);
+        });
         try (var singleplayer = context.worldBuilder().create()) {
             var server = singleplayer.getServer();
             server.runCommand("forceload add 0 0");
