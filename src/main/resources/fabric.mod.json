@@ -3,6 +3,7 @@
   "id": "meteor-client-addons",
   "version": "${version}",
   "name": "Meteor Client Addons",
+  "authors": ["Kverty125"],
   "description": "Client-side exploration tools for Meteor Client.",
   "contact": { "sources": "https://github.com/Kverty125/meteor-client-addons" },
   "environment": "client",
